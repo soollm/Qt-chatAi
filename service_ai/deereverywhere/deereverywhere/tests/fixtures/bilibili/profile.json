@@ -1,0 +1,11 @@
+{
+  "product_name": "逆战未来",
+  "platform": "bilibili",
+  "profile_url": "https://space.bilibili.com/222",
+  "official_bio": "逆战未来官方账号",
+  "verification_type": "企业认证",
+  "verification_description": "游戏官方运营主体",
+  "website_backlink": true,
+  "social_links": ["https://nz.example.test"],
+  "identity_match": true
+}

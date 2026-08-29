@@ -1,0 +1,57 @@
+# Qt / qmake build outputs
+build/
+bin/
+debug/
+release/
+Makefile
+Makefile.*
+*.o
+*.obj
+*.a
+*.lib
+*.dll
+*.exe
+*.pdb
+*.ilk
+*.idb
+*.user
+*.user.*
+ui_*.h
+moc_*.cpp
+qrc_*.cpp
+
+# IDE and local assistant settings
+.qtcreator/
+.vs/
+.vscode/
+.idea/
+.claude/
+
+# Local secrets and runtime data
+.env
+.env.*
+!.env.example
+**/.runtime/
+**/outputs/
+*.sqlite
+*.sqlite3
+*.db
+
+# Python caches and environments
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+
+# OS/editor temporary files
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+*.swo
+*~

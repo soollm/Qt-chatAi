@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "deereverywhere"
+version = "0.1.0"
+description = "A LangGraph-based assistant for finding and verifying public announcements"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    "browser-cookie3>=0.20,<1",
+    "chardet>=5,<6",
+    "ddgs>=9,<10",
+    "httpx>=0.27,<1",
+    "langchain>=1,<2",
+    "langchain-openai>=1,<2",
+    "langgraph>=1,<2",
+    "langgraph-checkpoint-sqlite>=3,<4",
+    "pydantic-settings>=2,<3",
+    "selectolax>=0.3,<1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8,<10",
+    "pytest-asyncio>=0.24,<2",
+    "respx>=0.22,<1",
+    "ruff>=0.11,<1",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+addopts = "-m 'not live'"
+testpaths = ["tests"]
+markers = [
+    "live: requires real external services and is excluded from the default test run",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
