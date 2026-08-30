@@ -13,6 +13,8 @@
 #include <QJsonDocument>
 #include "tcpmgr.h"
 #include <QUuid>
+#include <QMenu>
+#include <QToolButton>
 #include "service_ai/deerservice.h"
 
 ChatPage::ChatPage(QWidget *parent) :
@@ -30,21 +32,75 @@ ChatPage::ChatPage(QWidget *parent) :
 
     // 添加回车发送消息信号
     connect(ui->chatEdit, &MessageTextEdit::send, this, &ChatPage::on_send_btn_clicked);
+    ui->horizontalLayout_5->addStretch();
+    _session_btn = new QToolButton(ui->title_wid);
+    _session_btn->setText(QStringLiteral("历史会话"));
+    _session_btn->setToolTip(QStringLiteral("继续 DeerEverywhere CLI 或 Qt 的历史会话"));
+    _session_btn->setPopupMode(QToolButton::InstantPopup);
+    _session_btn->setMenu(new QMenu(_session_btn));
+    ui->horizontalLayout_5->addWidget(_session_btn);
+    _session_btn->hide();
+    connect(DeerService::instance(), &DeerService::statusChanged, this, &ChatPage::updateAIProgress);
+    connect(DeerService::instance(), &DeerService::sessionListReady, this, [this](const QJsonArray& sessions) {
+        QMenu* menu = _session_btn->menu();
+        menu->clear();
+        menu->addAction(QStringLiteral("新建会话"), this, [this]() {
+            updateAIProgress(QStringLiteral("正在创建新会话……"));
+            DeerService::instance()->startNewSession(currentAIUserId());
+        });
+        menu->addAction(QStringLiteral("刷新列表"), this, [this]() {
+            DeerService::instance()->requestSessions(currentAIUserId());
+        });
+        menu->addSeparator();
+        for (const QJsonValue& value : sessions) {
+            const QJsonObject session = value.toObject();
+            QString label = session.value(QStringLiteral("title")).toString();
+            const QString updated = session.value(QStringLiteral("updated_at")).toString();
+            if (label.size() > 32) label = label.left(32) + QStringLiteral("…");
+            QAction* action = menu->addAction(QStringLiteral("%1  %2").arg(label, updated.left(16)));
+            const QString threadId = session.value(QStringLiteral("thread_id")).toString();
+            connect(action, &QAction::triggered, this, [this, threadId]() {
+                updateAIProgress(QStringLiteral("正在载入历史会话……"));
+                DeerService::instance()->selectSession(threadId, currentAIUserId());
+            });
+        }
+        _session_btn->setText(QStringLiteral("历史会话 (%1)").arg(sessions.size()));
+    });
+    connect(DeerService::instance(), &DeerService::sessionHistoryReady, this, [this](const QJsonArray& messages) {
+        if (!_user_info || _user_info->_uid != -1) return;
+        clearItems();
+        const auto self = UserMgr::GetInstance()->GetUserInfo();
+        for (const QJsonValue& value : messages) {
+            const QJsonObject message = value.toObject();
+            const QString text = message.value(QStringLiteral("text")).toString();
+            if (message.value(QStringLiteral("role")).toString() == QStringLiteral("user")) {
+                ChatRole role = ChatRole::Self;
+                ChatItemBase* item = new ChatItemBase(role);
+                item->setUserName(self ? self->_name : QStringLiteral("我"));
+                item->setUserIcon(QPixmap(self ? self->_icon : QString()));
+                item->setWidget(new TextBubble(role, text));
+                ui->chat_data_list->appendChatItem(item);
+            } else {
+                appendAIMessage(text, QStringLiteral("DeerEverywhere · 历史"));
+            }
+        }
+        appendAIMessage(messages.isEmpty() ? QStringLiteral("已创建新会话。")
+                                           : QStringLiteral("历史会话已载入，可以继续追问。"),
+                        QStringLiteral("系统"));
+    });
     connect(DeerService::instance(), &DeerService::replyDone, this, [this](const QString& response) {
-        ChatRole role = ChatRole::Other;
-        ChatItemBase* item = new ChatItemBase(role);
-        item->setUserName(QStringLiteral("DeerEverywhere"));
-        item->setUserIcon(QPixmap(":/res/deepseek.png"));
-        item->setWidget(new TextBubble(role, response));
-        ui->chat_data_list->appendChatItem(item);
+        if (!_user_info || _user_info->_uid != -1) return;
+        updateAIProgress(QStringLiteral("处理完成"));
+        _ai_progress_bubble = nullptr;
+        _ai_progress_lines.clear();
+        appendAIMessage(response);
     });
     connect(DeerService::instance(), &DeerService::replyError, this, [this](const QString& reason) {
-        ChatRole role = ChatRole::Other;
-        ChatItemBase* item = new ChatItemBase(role);
-        item->setUserName(QStringLiteral("DeerEverywhere"));
-        item->setUserIcon(QPixmap(":/res/deepseek.png"));
-        item->setWidget(new TextBubble(role, QStringLiteral("AI 回复失败：") + reason));
-        ui->chat_data_list->appendChatItem(item);
+        if (!_user_info || _user_info->_uid != -1) return;
+        updateAIProgress(QStringLiteral("处理失败"));
+        _ai_progress_bubble = nullptr;
+        _ai_progress_lines.clear();
+        appendAIMessage(QStringLiteral("AI 回复失败：") + reason);
     });
 }
 
@@ -59,6 +115,14 @@ void ChatPage::SetUserInfo(std::shared_ptr<UserInfo> user_info)
     // 设置界面显示
     ui->title_lb->setText(_user_info->_name);
     ui->chat_data_list->removeAllItem();
+    _ai_progress_bubble = nullptr;
+    _ai_progress_lines.clear();
+    const bool isAI = _user_info->_uid == -1;
+    _session_btn->setVisible(isAI);
+    if (isAI) {
+        _session_btn->setText(QStringLiteral("历史会话 (…)"));
+        DeerService::instance()->requestSessions(currentAIUserId());
+    }
     for(auto& msg : user_info->_chat_msgs)
     {
         AppendChatMsg(msg);
@@ -275,12 +339,51 @@ void ChatPage::on_receive_btn_clicked()
 
 void ChatPage::clearItems()
 {
+    _ai_progress_bubble = nullptr;
+    _ai_progress_lines.clear();
     ui->chat_data_list->removeAllItem();
+}
+
+void ChatPage::appendAIMessage(const QString& text, const QString& name)
+{
+    ChatRole role = ChatRole::Other;
+    ChatItemBase* item = new ChatItemBase(role);
+    item->setUserName(name);
+    item->setUserIcon(QPixmap(":/res/deepseek.png"));
+    item->setWidget(new TextBubble(role, text));
+    ui->chat_data_list->appendChatItem(item);
+}
+
+void ChatPage::updateAIProgress(const QString& status)
+{
+    if (!_user_info || _user_info->_uid != -1 || status.trimmed().isEmpty()) {
+        return;
+    }
+    if (!_ai_progress_bubble) {
+        ChatRole role = ChatRole::Other;
+        ChatItemBase* item = new ChatItemBase(role);
+        item->setUserName(QStringLiteral("DeerEverywhere · 执行进度"));
+        item->setUserIcon(QPixmap(":/res/deepseek.png"));
+        _ai_progress_bubble = new TextBubble(role, status);
+        item->setWidget(_ai_progress_bubble);
+        ui->chat_data_list->appendChatItem(item);
+    }
+    if (_ai_progress_lines.isEmpty() || _ai_progress_lines.last() != status) {
+        _ai_progress_lines.append(status);
+    }
+    while (_ai_progress_lines.size() > 10) {
+        _ai_progress_lines.removeFirst();
+    }
+    _ai_progress_bubble->setText(_ai_progress_lines.join('\n'));
+}
+
+QString ChatPage::currentAIUserId() const
+{
+    const auto user = UserMgr::GetInstance()->GetUserInfo();
+    return user ? QString::number(user->_uid) : QStringLiteral("local");
 }
 
 void ChatPage::handleAIChat(const QString& userMsg)
 {
-    const auto user = UserMgr::GetInstance()->GetUserInfo();
-    const QString userId = user ? QString::number(user->_uid) : QStringLiteral("local");
-    DeerService::instance()->sendMessage(userMsg, userId);
+    DeerService::instance()->sendMessage(userMsg, currentAIUserId());
 }

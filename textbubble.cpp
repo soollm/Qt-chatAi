@@ -20,7 +20,7 @@ TextBubble::TextBubble(ChatRole role, const QString &text, QWidget *parent)
     QFont font("Microsoft YaHei");
     font.setPointSize(12);
     m_pTextEdit->setFont(font);
-    setPlainText(text);
+    setText(text);
     setWidget(m_pTextEdit);
     initStyleSheet();
 }
@@ -54,7 +54,7 @@ void TextBubble::adjustTextHeight()
         setFixedHeight(text_height + doc_margin * 2 + vMargin * 2 );
 }
 
-void TextBubble::setPlainText(const QString &text)
+void TextBubble::setText(const QString &text)
 {
         m_pTextEdit->setPlainText(text);
 
@@ -77,6 +77,8 @@ void TextBubble::setPlainText(const QString &text)
 
        //设置这个气泡的最大宽度 只需要设置一次
        setMaximumWidth(max_width + doc_margin * 2 + (margin_left + margin_right) + 10);        //设置最大宽度
+       adjustTextHeight();
+       updateGeometry();
 }
 
 void TextBubble::initStyleSheet()

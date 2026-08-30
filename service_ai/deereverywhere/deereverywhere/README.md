@@ -57,7 +57,9 @@ D:\apy\python.exe -m deereverywhere.config
 {"type":"chat","message":"帮我找最新公告","user_id":"wxchat-7","thread_id":"wxchat-ai-7"}
 ```
 
-标准输出只产生 `status`、`reply`、`error` 三类 JSON 事件。`user_id` 隔离长期记忆，`thread_id` 复用 SQLite 会话；模型密钥仍只从本项目 `.env` 或进程环境读取，不会传给 Qt。可单独调试桥接：
+标准输出产生 `status`、`memory`、`sessions`、`history`、`reply`、`error` 事件。Qt 会把工具调用过程保留为执行进度气泡，并提供历史会话选择功能。长期记忆中间件仍按 `.env` 中的 `MEMORY_USER_ID` 在后台运行；查看、删除和清空长期记忆继续使用 CLI 的 `/memory`、`/forget`、`/memory-clear` 命令，Qt 不提供单独的记忆管理按钮。
+
+长期记忆与会话 checkpoint 是两个独立体系。Qt 的“历史会话”菜单读取 CLI 的 `cli_sessions` 索引；选择会话后只展示其中的用户消息和最终助手文本，不展示工具载荷，并让后续提问继续使用选中的 `thread_id`。用户也可以显式创建新的 Qt 会话。模型密钥仍只从本项目 `.env` 或进程环境读取，不会传给 Qt。可单独调试桥接：
 
 ```powershell
 $env:PYTHONPATH="src"

@@ -3,7 +3,12 @@
 
 #include <QWidget>
 #include <QMap>
+#include <QPointer>
+#include <QStringList>
 #include "userdata.h"
+
+class TextBubble;
+class QToolButton;
 
 namespace Ui {
 class ChatPage;
@@ -30,9 +35,15 @@ private slots:
 private:
     void clearItems();
     void handleAIChat(const QString& userMsg);
+    void appendAIMessage(const QString& text, const QString& name = QStringLiteral("DeerEverywhere"));
+    void updateAIProgress(const QString& status);
+    QString currentAIUserId() const;
     Ui::ChatPage *ui;
     std::shared_ptr<UserInfo> _user_info;
     QMap<QString, QWidget*> _bubble_map;
+    QToolButton* _session_btn = nullptr;
+    QPointer<TextBubble> _ai_progress_bubble;
+    QStringList _ai_progress_lines;
 signals:
     void sig_append_send_chat_msg(std::shared_ptr<TextChatData> msg);
 };
